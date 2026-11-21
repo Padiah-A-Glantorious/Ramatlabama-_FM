@@ -295,7 +295,12 @@
   }
 
   /* ================= rendering ================= */
-  function render() { renderHost(); renderInvite(); renderQueue(); renderLine(); renderCohost(); ring(myInvite()); }
+  function render() {
+    renderHost(); renderInvite(); renderQueue(); renderLine(); renderCohost(); ring(myInvite());
+    // Tell the On Air studio who's actually on the line (names + kind), so it can show the
+    // LIVE badges and auto-release TALK the moment someone connects.
+    window.RFM_AUDIO.setCallsLive(((snap && snap.live) || []).map((c) => ({ id: c.id, name: c.name, kind: c.kind, connected: c.connected !== false })));
+  }
 
   // Host: pick a member to ring; see who's ringing.
   function renderInvite() {

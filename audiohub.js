@@ -27,7 +27,7 @@
   let ctx = null, mic = null, micPromise = null, micUsers = 0;
   let deviceId = "", rawMode = false;
   try { deviceId = localStorage.getItem(KEY) || ""; rawMode = localStorage.getItem(RAW_KEY) === "1"; } catch (_) {}
-  const deskListeners = new Set(), micListeners = new Set();
+  const deskListeners = new Set(), micListeners = new Set(), callsListeners = new Set();
 
   const constraints = (id) => ({
     audio: {
@@ -134,5 +134,12 @@
     desk: null,   // set by desk.js: { callsIn: AudioNode, musicOut: AudioNode }
     setDesk(d) { this.desk = d; deskListeners.forEach((f) => { try { f(d); } catch (_) {} }); },
     onDesk(f) { deskListeners.add(f); return () => deskListeners.delete(f); },
+    // Who's on the line right now (set by studio.js): [] when nobody is. The desk uses this
+    // to show the "X is Live" badge next to REC, and as one more signal for the
+    // voice-activated mic gate (see desk.js) when deciding whether a mic spike is the
+    // presenter talking or a caller's voice leaking back out of the speakers.
+    callsLive: [],
+    setCallsLive(list) { this.callsLive = list || []; callsListeners.forEach((f) => { try { f(this.callsLive); } catch (_) {} }); },
+    onCallsLive(f) { callsListeners.add(f); return () => callsListeners.delete(f); },
   };
 })();

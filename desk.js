@@ -109,6 +109,7 @@
             <button type="button" class="dk-btn dk-go" id="dkGo">GO LIVE</button>
             <button type="button" class="dk-btn" id="dkStop" title="End the live show (a recording keeps going until you press REC)">END LIVE</button>
             <button type="button" class="dk-btn dk-rec" id="dkRec" title="Go live first to record">● REC</button>
+            <span class="dk-oncall" id="dkOnCall" hidden><i class="dk-livedot"></i><b id="dkOnCallName"></b></span>
           </div>
           <span class="dk-spacer"></span>
           <div class="dk-topbtns">
@@ -139,6 +140,7 @@
           </select></label>
           <label>Headphones<input type="range" id="dkMonitor" min="0" max="100" value="80" aria-label="Headphone level" /></label>
           <label class="dk-check"><input type="checkbox" id="dkTalkover" checked /> Music dips while I talk</label>
+          <label class="dk-check"><input type="checkbox" id="dkMicAuto" checked /> Mic opens itself when I speak</label>
           <div class="dk-setbtns">
             <button type="button" class="dk-btn dk-smb" id="dkListen" title="Hear what leaves the studio (a few seconds late)">🎧 Listen</button>
             <button type="button" class="dk-btn dk-smb" id="dkUsage">📊 Usage</button>
@@ -300,34 +302,43 @@
   function applyDuck() {
     if (!N) return;
     // Gentle dip like a real desk: down over ~0.3 s, back up over ~1 s, never a jump.
-    const down = micOn && byId("dkTalkover").checked;
+    // Keyed off actually talking (the gate being open), not just the mic being armed.
+    const down = vadOpen && byId("dkTalkover").checked;
     const g = N.duck.gain, t = N.ctx.currentTime;
     g.cancelScheduledValues(t);
     g.setValueAtTime(g.value, t);
     g.setTargetAtTime(down ? 0.3 : 1, t + (down ? 0 : 0.2), down ? 0.1 : 0.3);
   }
 
-  /* ================= microphone (TALK) ================= */
+  /* ================= microphone (TALK) =================
+     TALK arms the mic; it doesn't gate it by hand any more. Once armed, the mic opens
+     itself the instant the presenter actually speaks and closes itself a beat after they
+     stop (see the voice-activation block below). This is what stops the feedback loop
+     with callers: a caller's voice leaking out of the speakers into the open mic doesn't
+     re-open the gate, because the echo guard recognises that moment as "we were just
+     making sound", not "the presenter started talking". */
   async function setTalk(on) {
     await wake();
-    // Smooth on/off: the mic is opened once and then kept open, and TALK only fades a
-    // gate up or down. Opening/closing the device every time is what makes clicks and
-    // drop-outs (Windows and headsets switch audio modes when a mic opens).
+    // The mic device is opened once and kept open; TALK only arms/disarms the gate.
+    // Opening/closing the device every time is what makes clicks and drop-outs
+    // (Windows and headsets switch audio modes when a mic opens).
     if (on && !micOn) {
       if (!micSrc) {
         try { const s = await window.RFM_AUDIO.mic(); micHeld = true; micSrc = N.ctx.createMediaStreamSource(s); micSrc.connect(N.micGate); }
         catch (_) { return say("Your microphone is blocked. Allow the microphone for this site.", true); }
       }
       micOn = true;
-      fadeGate(1, 0.12);
+      applyMicVad();   // starts listening; the gate itself opens only once you actually speak
     } else if (!on && micOn) {
-      micOn = false;
+      micOn = false; vadOpen = false;
+      applyMicVad();   // stops listening
       fadeGate(0, 0.18);
     }
     const b = byId("dkTalk");
     b.classList.toggle("on", micOn);
+    b.classList.toggle("talking", micOn && vadOpen);
     b.setAttribute("aria-pressed", String(micOn));
-    b.title = micOn ? "Microphone ON (on air). Tap to switch it off." : "Microphone off. Tap to talk on air.";
+    b.title = micOn ? "Microphone armed — it opens by itself when you speak and closes when you stop. Tap to turn it off." : "Microphone off. Tap to arm it (it then listens for your voice).";
     applyDuck();
     if (micOn) fillMics();   // names of the mics show once the site may use one
   }
@@ -345,6 +356,92 @@
     micSrc = N.ctx.createMediaStreamSource(stream); micSrc.connect(N.micGate);
     try { old.disconnect(); } catch (_) {}
   });
+
+  /* ================= calls on the line: show who, and auto-duck feedback ================= */
+  let callsLiveNow = [];
+  window.RFM_AUDIO.onCallsLive((list) => {
+    callsLiveNow = list || [];
+    renderOnCall();
+    applyMicVad();   // calls connecting/ending changes how careful the gate needs to be
+  });
+  function renderOnCall() {
+    const box = byId("dkOnCall"); if (!box) return;
+    const n = callsLiveNow.length;
+    box.hidden = !n;
+    if (!n) return;
+    const names = callsLiveNow.map((c) => c.name).join(", ");
+    byId("dkOnCallName").textContent = (n === 1 ? names + " is Live" : names + " are Live");
+    box.title = (n === 1 ? callsLiveNow[0].name + " is on the line." : n + " people are on the line.");
+  }
+
+  /* ================= TALK: voice-activated, not push-to-talk =================
+     The presenter never presses TALK: the mic gate opens the moment they speak and closes
+     a beat after they stop, like a voice-activated intercom. This also kills the feedback
+     loop with callers: if a caller's voice leaks out of the speakers into the presenter's
+     (always-on) mic, the mic itself doesn't open for it, because that leaked sound is
+     already the far end's own voice, so the gate's own echo check below ignores it.
+     The gate still opens for the presenter's actual voice. */
+  let micLevel = null, micBuf = null, vadRaf = 0, vadOpen = false, vadHoldUntil = 0;
+  const VAD_ON_DB = -42, VAD_OFF_DB = -50;          // open earlier than it closes (hysteresis: no chatter)
+  const VAD_HOLD_MS = 450;                          // keep the gate open this long after the last loud moment
+  const VAD_ECHO_GUARD_MS = 180;                     // ignore a mic spike that lands just after the speakers/CALLS play something
+  let lastOutboundLoudAt = 0;                       // last time our OWN output (music/calls/talk) was loud
+  function dBFS(buf) {
+    let sum = 0; for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; sum += v * v; }
+    const rms = Math.sqrt(sum / buf.length);
+    return rms > 0 ? 20 * Math.log10(rms) : -100;
+  }
+  function vadTick() {
+    vadRaf = 0;
+    if (!N || !micOn || !micAutoOn) return;
+    micLevel.getByteTimeDomainData(micBuf);
+    const db = dBFS(micBuf);
+    const now = N.ctx.currentTime * 1000;
+    // Something WE are putting out (the program bus, which includes callers and music) was
+    // loud very recently: a sudden mic spike right now is far more likely to be that sound
+    // leaking back in through open speakers than the presenter actually talking over it.
+    const echoRisk = now - lastOutboundLoudAt < VAD_ECHO_GUARD_MS;
+    if (!vadOpen && db > VAD_ON_DB && !echoRisk) { vadOpen = true; fadeGate(1, 0.05); applyDuck(); byId("dkTalk").classList.add("talking"); }
+    else if (vadOpen && db > VAD_OFF_DB) vadHoldUntil = now + VAD_HOLD_MS;
+    else if (vadOpen && now > vadHoldUntil) { vadOpen = false; fadeGate(0, 0.25); applyDuck(); byId("dkTalk").classList.remove("talking"); }
+    vadRaf = requestAnimationFrame(vadTick);
+  }
+  function watchOutbound() {
+    // A second, cheap analyser on music + calls (NOT the mic itself), just to flag "we're
+    // making sound that could leak back into the mic" for the echo guard above. Leaving the
+    // mic out of this tap matters: otherwise the presenter's own voice would count as
+    // "outbound noise" and make the gate sluggish to re-open right after they pause.
+    if (!N || N.outLevel) return;
+    N.outLevel = N.ctx.createAnalyser(); N.outLevel.fftSize = 512;
+    N.musicBus.connect(N.outLevel); N.calls.connect(N.outLevel);
+    N.outBuf = new Uint8Array(N.outLevel.fftSize);
+    const tick = () => {
+      if (!N || !N.outLevel) return;
+      N.outLevel.getByteTimeDomainData(N.outBuf);
+      if (dBFS(N.outBuf) > -34) lastOutboundLoudAt = N.ctx.currentTime * 1000;
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+  let micAutoOn = true;
+  function applyMicVad() {
+    if (!N || !micSrc) return;
+    if (micAutoOn && micOn) {
+      if (!micLevel) { micLevel = N.ctx.createAnalyser(); micLevel.fftSize = 512; micBuf = new Uint8Array(micLevel.fftSize); micSrc.connect(micLevel); watchOutbound(); }
+      if (!vadRaf) vadRaf = requestAnimationFrame(vadTick);
+    } else {
+      if (vadRaf) { cancelAnimationFrame(vadRaf); vadRaf = 0; }
+      // Voice-activation turned off (or the mic is off): fall back to a plain gate that
+      // just follows TALK, same as before this feature existed.
+      if (micOn && !micAutoOn) { vadOpen = true; fadeGate(1, 0.12); applyDuck(); byId("dkTalk").classList.add("talking"); }
+      else { vadOpen = false; byId("dkTalk").classList.remove("talking"); }
+    }
+  }
+  function setMicAuto(on) {
+    micAutoOn = !!on;
+    applyMicVad();
+    say(micAutoOn ? "🎙 Mic now opens itself when you speak." : "🎙 Mic set to manual: TALK itself turns the mic fully on or off.");
+  }
 
   /* ================= choosing the microphone ================= */
   // Browsers only list (and name) the microphones once the site may use one, so when
@@ -1250,6 +1347,7 @@
     byId("dkMicSel").onchange = (e) => chooseMic(e.target.value);
     byId("dkMicRaw").checked = window.RFM_AUDIO.isRaw();
     byId("dkMicRaw").onchange = (e) => setMicRaw(e.target.checked);
+    byId("dkMicAuto").onchange = (e) => setMicAuto(e.target.checked);
     byId("dkSearch").oninput = renderTracks;
     byId("dkClear").onclick = async () => {
       const n = tracks.filter((t) => t.source === "local").length;

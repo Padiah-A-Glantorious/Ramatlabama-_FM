@@ -24,6 +24,7 @@ try { fs.mkdirSync(DATA_DIR, { recursive: true }); } catch (_) {}
 const CONTENT_FILE = path.join(DATA_DIR, "content.json");
 const USERS_FILE = path.join(DATA_DIR, "users.json");
 const CHAT_FILE = path.join(DATA_DIR, "chat.json");
+const PRES_CHAT_FILE = path.join(DATA_DIR, "preschat.json");   // presenters' own chat room (On Air tab)
 const ADVERTS_FILE = path.join(DATA_DIR, "promos.json");
 const ADVERTS_DIR = path.join(DATA_DIR, "promos");   // uploaded image files live here
 try { fs.mkdirSync(ADVERTS_DIR, { recursive: true }); } catch (_) {}
@@ -806,6 +807,35 @@ function pushChat(msg) {
   }
   saveChatSoon();
 }
+
+/* ================= PRESENTER CHAT (On Air tab) =================
+   One open room for every logged-in presenter — not a private inbox to anyone, everyone
+   sees everything. Mainly for coordinating who's about to go live. Messages are tied to
+   the sender's real account (not anonymous, unlike the public listener chat above), and
+   last 24 hours so an old conversation doesn't linger forever. */
+const PRES_CHAT_TTL_MS = 24 * 60 * 60 * 1000;
+let presChat = loadJson(PRES_CHAT_FILE, { messages: [] });
+if (!Array.isArray(presChat.messages)) presChat = { messages: [] };
+function prunePresChat() {
+  const cutoff = Date.now() - PRES_CHAT_TTL_MS;
+  const before = presChat.messages.length;
+  presChat.messages = presChat.messages.filter((m) => m && Number(m.ts) > cutoff);
+  return presChat.messages.length !== before;
+}
+prunePresChat();
+let presChatSaveTimer = null;
+function savePresChatSoon() {
+  if (presChatSaveTimer) return;
+  presChatSaveTimer = setTimeout(() => { presChatSaveTimer = null; try { saveJson(PRES_CHAT_FILE, presChat); } catch (_) {} }, 1000);
+}
+function presChatView(m) { return { id: m.id, userId: m.userId, name: m.name, text: m.text, ts: m.ts }; }
+function presChatHistory() { return { type: "pres-chat-history", messages: presChat.messages.map(presChatView) }; }
+function pushPresChat(m) {
+  presChat.messages.push(m);
+  if (presChat.messages.length > CHAT_HISTORY_MAX) presChat.messages = presChat.messages.slice(-CHAT_HISTORY_MAX);
+  savePresChatSoon();
+}
+setInterval(() => { if (prunePresChat()) savePresChatSoon(); }, 60 * 1000);
 
 /* ================= ADVERTS ================= */
 // Each advert: { id, file, name, ts }. The image bytes live in ADVERTS_DIR/<file>.
@@ -1656,6 +1686,27 @@ wss.on("connection", (ws) => {
     if (isBinary) return bcm.onBinary(ws, raw);   // audio from the On Air studio
     let d; try { d = JSON.parse(raw.toString()); } catch { return; }
     if (typeof d.type === "string" && (d.type.startsWith("bc-") || d.type.startsWith("rec-solo-"))) return bcm.onWs(ws, d);
+
+    /* ---- presenter chat: On Air tab, every presenter sees every message ---- */
+    if (d.type === "pres-chat-hello") {
+      const u = d.token ? userFromToken(String(d.token)) : null;
+      if (!u) return;
+      ws.presChatViewer = u.id;
+      prunePresChat();
+      sendTo(ws, presChatHistory());
+      return;
+    }
+    if (d.type === "pres-chat-send") {
+      const u = d.token ? userFromToken(String(d.token)) : null;
+      if (!u) return sendTo(ws, { type: "pres-chat-error", error: "Log in again." });
+      const text = sanitize(d.text, 600).trim();
+      if (!text) return;
+      const m = { id: rid(6), userId: u.id, name: sanitize(u.name, 40), text, ts: Date.now() };
+      pushPresChat(m);
+      const payload = { type: "pres-chat", msg: presChatView(m) };
+      for (const w of wss.clients) if (isOpen(w) && w.presChatViewer) sendTo(w, payload);
+      return;
+    }
 
     // Presenter/manager action: clear the chat history for everyone.
     if (d.type === "clear") {

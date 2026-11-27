@@ -123,6 +123,18 @@ body.desk-open .portal-body { max-width: none; padding: clamp(8px, 1.2vw, 14px);
 .dk-lines { display: flex; flex-direction: column; gap: 8px; grid-area: lines; scroll-margin-top: 80px; }
 .dk-lines.flash { animation: dkFlash 1.2s ease; }
 @keyframes dkFlash { 0% { box-shadow: 0 0 0 2px var(--calls); } 100% { box-shadow: 0 0 0 0 transparent; } }
+
+/* ---- 💬 Team Chat ---- */
+.dk-chat { display: flex; flex-direction: column; gap: 8px; scroll-margin-top: 80px; }
+.dk-chat.flash { animation: dkFlash 1.2s ease; }
+.dk-chatlog { display: flex; flex-direction: column; gap: 8px; max-height: 320px; min-height: 120px; overflow-y: auto; padding: 4px 2px; }
+.dk-chatrow { max-width: 86%; padding: 7px 10px; border-radius: 10px; background: #161618; border: 1px solid var(--dk-line2); align-self: flex-start; }
+.dk-chatrow.mine { align-self: flex-end; background: color-mix(in srgb, var(--accent) 14%, #1b1b1e); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+.dk-chatmeta { font-size: 10px; font-weight: 700; letter-spacing: .4px; color: var(--faint); margin-bottom: 2px; }
+.dk-chattext { font-size: 13px; line-height: 1.35; white-space: pre-wrap; word-break: break-word; }
+.dk-chatform { display: flex; gap: 8px; }
+.dk-chatform input { flex: 1 1 auto; min-width: 0; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--dk-line2); background: #161618; color: var(--text); font-size: 13px; }
+.dk-chatpill.ringing { color: var(--accent-2); border-color: var(--accent); animation: dkRing 1.2s infinite; }
 .dk-lines .dk-cartbar small { display: block; margin-top: 2px; line-height: 1.35; }
 .dk-lines #hostToggleBtn { flex: 0 0 auto; border: 0; border-radius: 10px; padding: 9px 13px; font-weight: 800; font-size: 12px; cursor: pointer; }
 .dk-linelab { margin: 6px 0 0; }
@@ -524,6 +536,7 @@ body.desk-open .portal-body { background: transparent; }
   .dk:not([data-sec="list"]) .dk-list,
   .dk:not([data-sec="carts"]) .dk-carts,
   .dk:not([data-sec="lines"]) .dk-lines,
+  .dk:not([data-sec="chat"]) .dk-chat,
   .dk:not([data-sec="recs"]) .dk-recs { display: none !important; }
   .dk:not([data-sec="settings"]) .dk-settings { display: none !important; }
   .dk[data-sec="settings"] .dk-settings { display: flex !important; flex-direction: column; align-items: stretch; }

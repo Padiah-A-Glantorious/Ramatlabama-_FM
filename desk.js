@@ -116,6 +116,7 @@
           <span class="dk-spacer" id="dkWhoLive"></span>
           <div class="dk-topbtns">
             <button type="button" class="dk-pill dk-linespill" id="dkCalls" title="Calls: open the lines, see who's waiting">📞 <span>LINES</span> <b id="dkCallsN"></b></button>
+            <button type="button" class="dk-pill dk-chatpill" id="dkChatPill" title="Team chat">💬 <span>CHAT</span> <b id="dkChatPillN"></b></button>
             <span class="dk-micgroup">
               <button type="button" class="dk-mic" id="dkTalk" aria-pressed="false" aria-label="Microphone" title="Microphone off. Tap to talk on air.">
                 <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 14.5a3.5 3.5 0 0 0 3.5-3.5V5.5a3.5 3.5 0 0 0-7 0V11a3.5 3.5 0 0 0 3.5 3.5zm6-3.5a6 6 0 0 1-12 0H4.2a7.8 7.8 0 0 0 6.9 7.75V22h1.8v-3.25A7.8 7.8 0 0 0 19.8 11H18z"/></svg>
@@ -201,6 +202,16 @@
             <div id="lineList"><p class="dk-empty">Nobody on the line.</p></div>
             <p class="dk-hint">🎧 Wear headphones. Callers you put through go on air on the CALLS fader. They hear you, the music and each other.</p>
           </section>
+          <section class="dk-card dk-chat" id="dkChatSec">
+            <div class="dk-cartbar">
+              <div><strong>💬 Team Chat</strong><small>Open to every presenter — nothing here is private. Good for saying you're about to go live.</small></div>
+            </div>
+            <div class="dk-chatlog" id="dkChatLog"><p class="dk-empty">No messages yet.</p></div>
+            <form class="dk-chatform" id="dkChatForm">
+              <input type="text" id="dkChatInput" maxlength="600" placeholder="Message the team…" autocomplete="off" />
+              <button type="submit" class="dk-btn dk-smb">Send</button>
+            </form>
+          </section>
           <section class="dk-card dk-list">
             <div class="dk-listbar">
               <input type="search" id="dkSearch" placeholder="Search tracks…" />
@@ -238,6 +249,7 @@
           <button type="button" data-sec="list"><span class="dk-mi">🎵</span>Playlist</button>
           <button type="button" data-sec="carts"><span class="dk-mi">🔔</span>Jingles</button>
           <button type="button" data-sec="lines"><span class="dk-mi">📞<b id="dkMnavLinesN"></b></span>Lines</button>
+          <button type="button" data-sec="chat"><span class="dk-mi">💬<b id="dkMnavChatN"></b></span>Chat</button>
           <button type="button" data-sec="recs"><span class="dk-mi">⏺</span>Records</button>
           <button type="button" data-sec="settings"><span class="dk-mi">⚙</span>Settings</button>
         </nav>
@@ -1196,6 +1208,7 @@
     if (!document.hidden) {
       if (wantLive) keepAwake(true);
       if (wasHiddenLive && wantLive) { wasHiddenLive = false; say("Keep this screen open while you're live. Phones may pause the broadcast in the background.", true); }
+      if (chatVisible()) markChatRead();
     }
   });
   window.addEventListener("beforeunload", (e) => { if (wantLive || solo) { e.preventDefault(); e.returnValue = ""; } });
@@ -1280,6 +1293,54 @@
     }
   }
 
+  /* ================= presenter chat ================= */
+  // One open room for every presenter — nothing here is private. Shares the same
+  // WebSocket as everything else in the studio. "Unread" just means: arrived while
+  // nobody had the Chat panel actually visible on screen.
+  let chatMsgs = [], chatUnread = 0, chatSeenIds = new Set();
+  function chatVisible() {
+    const sec = byId("dkChatSec"); if (!sec || document.hidden) return false;
+    if (sec.offsetParent === null) return false;   // phones: a different section is showing
+    // Computer screens stack every section vertically: "visible" has to mean actually
+    // scrolled into view, not just present somewhere on the (possibly long) page.
+    const r = sec.getBoundingClientRect();
+    return r.top < window.innerHeight * 0.85 && r.bottom > 0;
+  }
+  function renderChat() {
+    const log = byId("dkChatLog"); if (!log) return;
+    const atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 30;
+    if (!chatMsgs.length) { log.innerHTML = '<p class="dk-empty">No messages yet.</p>'; return; }
+    log.innerHTML = "";
+    const today = new Date().toDateString();
+    chatMsgs.forEach((m) => {
+      const row = el("div", "dk-chatrow" + (me && m.userId === me.id ? " mine" : ""));
+      const d = new Date(m.ts);
+      const when = (d.toDateString() === today ? "" : d.toLocaleDateString() + " ") + d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      row.append(el("div", "dk-chatmeta", m.name + " · " + when), el("div", "dk-chattext", m.text));
+      log.appendChild(row);
+    });
+    if (atBottom) log.scrollTop = log.scrollHeight;
+  }
+  function chatBadge() {
+    const n = chatUnread ? String(chatUnread > 99 ? "99+" : chatUnread) : "";
+    ["dkChatPillN", "dkMnavChatN"].forEach((id) => { const b = byId(id); if (b) b.textContent = n; });
+    const pill = byId("dkChatPill"); if (pill) pill.classList.toggle("ringing", chatUnread > 0);
+  }
+  function addChatMsg(m) {
+    if (chatSeenIds.has(m.id)) return;
+    chatSeenIds.add(m.id);
+    chatMsgs.push(m);
+    if (chatMsgs.length > 200) chatMsgs = chatMsgs.slice(-200);
+    if (!chatVisible() && !(me && m.userId === me.id)) { chatUnread++; chatBadge(); }
+    renderChat();
+  }
+  function sendChat(text) {
+    text = text.trim();
+    if (!text || !ws || ws.readyState !== 1) return;
+    send({ type: "pres-chat-send", token, text });
+  }
+  function markChatRead() { if (chatUnread) { chatUnread = 0; chatBadge(); } }
+
   /* ================= socket ================= */
   function connect() {
     ws = new WebSocket(wsUrl);
@@ -1287,12 +1348,15 @@
     ws.onopen = () => {
       byId("dkWifi").classList.add("ok"); byId("dkWifi").title = "Connected";
       send({ type: "bc-hello", token });
+      send({ type: "pres-chat-hello", token });
       if (wantLive) send({ type: "bc-start", token, kbps: Number(byId("dkQuality").value), target: "famcast" });   // carry on after a blip
     };
     ws.onmessage = (ev) => {
       if (typeof ev.data !== "string") return;
       let d; try { d = JSON.parse(ev.data); } catch { return; }
       if (d.type === "bc-state") { state = d; if (d.recSeq && d.recSeq !== recSeqSeen) { recSeqSeen = d.recSeq; loadRecs(); } renderLive(); }
+      else if (d.type === "pres-chat-history") { chatMsgs = []; chatSeenIds = new Set(); (d.messages || []).forEach((m) => { chatSeenIds.add(m.id); chatMsgs.push(m); }); renderChat(); }
+      else if (d.type === "pres-chat") addChatMsg(d.msg);
       else if (d.type === "bc-note") say(d.text, !!d.bad);
       else if (d.type === "bc-recorded") {
         const r = d.rec;
@@ -1416,6 +1480,17 @@
     byId("dkFiles").onchange = (e) => { addLocalFiles(e.target.files); e.target.value = ""; };
     byId("dkCartSearch").oninput = renderCarts;
     byId("dkCartFile").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; addCart(f); };
+    byId("dkChatPill").onclick = () => {
+      if (isPhone()) { setSec("chat"); return; }
+      const c = byId("dkChatSec"); c.scrollIntoView({ behavior: "smooth", block: "start" });
+      c.classList.remove("flash"); void c.offsetWidth; c.classList.add("flash");
+      setTimeout(markChatRead, 300);
+    };
+    byId("dkChatForm").onsubmit = (e) => {
+      e.preventDefault();
+      const inp = byId("dkChatInput");
+      sendChat(inp.value); inp.value = "";
+    };
     byId("dkCalls").onclick = () => {   // jump to the Lines panel (on phones it's further down)
       const l = byId("dkLines"); l.scrollIntoView({ behavior: "smooth", block: "start" });
       l.classList.remove("flash"); void l.offsetWidth; l.classList.add("flash");
@@ -1462,6 +1537,7 @@
     byId("dkMnav").querySelectorAll("button").forEach((b) => { const on = b.dataset.sec === sec; b.classList.toggle("on", on); b.setAttribute("aria-current", on ? "page" : "false"); });
     if (sec === "list") { tracksKey = ""; renderTracks(); }
     if (sec === "deck") setTimeout(() => { drawWave("A"); drawWave("B"); }, 30);
+    if (sec === "chat") { renderChat(); setTimeout(markChatRead, 200); }
     fitPhone();
     if (sec === "settings") fillMics(true);
     if (isPhone()) window.scrollTo({ top: 0 });

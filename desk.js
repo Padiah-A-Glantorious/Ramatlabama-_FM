@@ -35,6 +35,7 @@
   let listenAudio = null, wasHiddenLive = false;
   let recs = [], recSeqSeen = 0, recCanManage = false, recPlayer = null, shows = null;
   let lastLiveErr = "", lastBusyBy = "";
+  let wantNotify = false, wasLiveBy = null;   // "air is free" alert for presenters waiting their turn
 
   /* ================= markup ================= */
   // A deck like a DJ app: number badge + title, LCD readouts (BPM / elapsed / remain),
@@ -109,6 +110,7 @@
             <button type="button" class="dk-btn dk-go" id="dkGo">GO LIVE</button>
             <button type="button" class="dk-btn" id="dkStop" title="End the live show (a recording keeps going until you press REC)">END LIVE</button>
             <button type="button" class="dk-btn dk-rec" id="dkRec" title="Go live first to record">● REC</button>
+            <button type="button" class="dk-btn dk-sq dk-notifybtn" id="dkNotifyMe" hidden title="Get an alert here the moment the air is free">🔔</button>
             <span class="dk-oncall" id="dkOnCall" hidden><i class="dk-livedot"></i><b id="dkOnCallName"></b></span>
           </div>
           <span class="dk-spacer" id="dkWhoLive"></span>
@@ -1233,12 +1235,50 @@
     const err = s && mine ? s.error || "" : "";
     if (err && err !== lastLiveErr) say(err, true);
     lastLiveErr = err;
+    renderNotifyMe(s, mine);
     const busyBy = s && !mine ? s.by : "";
     if (busyBy && busyBy !== lastBusyBy) say("🔴 " + busyBy + " is live right now.");
     lastBusyBy = busyBy;
     renderRec();
   }
   setInterval(renderLive, 1000);
+
+  /* ================= "notify me when the air is free" ================= */
+  // The 🔔 button only matters while someone ELSE is live. Turning it on just remembers
+  // that this presenter is waiting; the alert itself fires once, the instant the show
+  // they were waiting on ends, so they don't have to keep checking the screen.
+  let notifyCtx = null;
+  function renderNotifyMe(s, mine) {
+    const btn = byId("dkNotifyMe"); if (!btn) return;
+    const relevant = !!s && !mine;   // someone else is live right now
+    // Edge: somebody was live (or we were waiting), and now nobody is -> fire once.
+    const byNow = s ? s.by : null;
+    if (wasLiveBy && !byNow && wantNotify && !mine) airIsFree(wasLiveBy);
+    btn.hidden = !relevant;
+    btn.classList.toggle("on", wantNotify);
+    btn.title = wantNotify ? "Watching for the air to free up. Tap to stop." : "Get an alert here the moment the air is free";
+    wasLiveBy = byNow;
+    if (!s) { wantNotify = false; btn.hidden = true; }   // nothing left to wait for
+  }
+  function airIsFree(afterWho) {
+    wantNotify = false;
+    say("🔔 The air is free" + (afterWho ? " — " + afterWho + " ended their show" : "") + ". Press GO LIVE when you're ready.");
+    try {
+      notifyCtx = notifyCtx || new (window.AudioContext || window.webkitAudioContext)();
+      notifyCtx.resume().catch(() => {});
+      [0, 0.18].forEach((t) => {
+        const o = notifyCtx.createOscillator(), g = notifyCtx.createGain();
+        o.frequency.value = 760; g.gain.value = 0.07;
+        o.connect(g); g.connect(notifyCtx.destination);
+        o.start(notifyCtx.currentTime + t); o.stop(notifyCtx.currentTime + t + 0.14);
+      });
+    } catch (_) {}
+    const go = byId("dkGo");
+    if (go) { go.classList.add("flash-once"); setTimeout(() => go.classList.remove("flash-once"), 2400); }
+    if (document.hidden && "Notification" in window && Notification.permission === "granted") {
+      try { new Notification("Ramatlabama FM", { body: "The air is free. You can go live now." }); } catch (_) {}
+    }
+  }
 
   /* ================= socket ================= */
   function connect() {
@@ -1346,6 +1386,14 @@
     byId("dkGo").onclick = () => { if (!wantLive) goLive(false); };
     byId("dkStop").onclick = stopLive;
     byId("dkRec").onclick = toggleRec;
+    byId("dkNotifyMe").onclick = () => {
+      wantNotify = !wantNotify;
+      if (wantNotify) {
+        say("🔔 You'll get an alert here the moment the air is free.");
+        if ("Notification" in window && Notification.permission === "default") Notification.requestPermission().catch(() => {});
+      } else say("Notification cancelled.");
+      renderLive();
+    };
     byId("dkReload").onclick = () => { loadStationTracks(); loadCarts(); say("Playlist and carts reloaded."); };
     const setSettings = (open) => {
       byId("dkSettings").hidden = !open; byId("dkGear").classList.toggle("open", open); byId("dkGear").setAttribute("aria-expanded", String(open));

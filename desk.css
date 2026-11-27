@@ -46,6 +46,10 @@ body.desk-open .portal-body { max-width: none; padding: clamp(8px, 1.2vw, 14px);
 .dk-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; position: relative; }
 .dk-top { display: flex; align-items: center; gap: 12px; padding: 10px 12px; position: sticky; top: 0; z-index: 6; }
 .dk-spacer { flex: 1 1 auto; }
+/* who's on air right now, shown to every presenter (not just whoever is live) */
+#dkWhoLive { display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 12px; font-weight: 700; color: var(--muted); }
+#dkWhoLive .dk-livedot { width: 9px; height: 9px; border-radius: 50%; background: var(--live); flex: 0 0 auto; animation: dkLiveBlink 1.1s steps(1) infinite; }
+#dkWhoLive b { font-weight: 800; color: #fff; }
 .dk-go { font-variant-numeric: tabular-nums; }
 .dk-go.on { min-width: 118px !important; }
 .dk-go.busy { color: var(--deck-b); border-color: color-mix(in srgb, var(--deck-b) 55%, transparent); background: transparent; }

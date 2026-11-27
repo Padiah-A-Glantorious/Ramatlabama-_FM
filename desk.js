@@ -111,7 +111,7 @@
             <button type="button" class="dk-btn dk-rec" id="dkRec" title="Go live first to record">● REC</button>
             <span class="dk-oncall" id="dkOnCall" hidden><i class="dk-livedot"></i><b id="dkOnCallName"></b></span>
           </div>
-          <span class="dk-spacer"></span>
+          <span class="dk-spacer" id="dkWhoLive"></span>
           <div class="dk-topbtns">
             <button type="button" class="dk-pill dk-linespill" id="dkCalls" title="Calls: open the lines, see who's waiting">📞 <span>LINES</span> <b id="dkCallsN"></b></button>
             <span class="dk-micgroup">
@@ -1212,6 +1212,16 @@
     go.textContent = onAir ? (isPhone() ? "LIVE" : "LIVE " + fmt((Date.now() - s.since) / 1000)) : wantLive ? "STARTING…" : "GO LIVE";
     byId("dkLiveDot").classList.toggle("on", onAir);
     byId("dkStop").disabled = !onAir && !(mine && s);
+    // Who's on air right now, for everyone watching (not just the presenter themselves).
+    const who = byId("dkWhoLive");
+    if (who) {
+      who.classList.toggle("has-live", !!s);
+      if (!s) who.textContent = "";
+      else {
+        who.innerHTML = '<i class="dk-livedot on" aria-hidden="true"></i><b></b> On Air';
+        who.querySelector("b").textContent = mine ? "You're" : s.by;
+      }
+    }
     byId("dkQuality").disabled = onAir;
     let tip = "Go live";
     if (s && !mine) tip = s.by + " is live right now.";

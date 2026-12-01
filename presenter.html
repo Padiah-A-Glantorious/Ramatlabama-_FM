@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Ramatlabama FM — Station Portal</title>
   <link rel="stylesheet" href="styles.css?v=23" />
-  <link rel="stylesheet" href="presenter.css?v=39" />
-  <link rel="stylesheet" href="desk.css?v=17" />
+  <link rel="stylesheet" href="presenter.css?v=40" />
+  <link rel="stylesheet" href="desk.css?v=18" />
 </head>
 <body class="presenter-body">
 
@@ -250,6 +250,32 @@
           <div class="rows" id="newsRows"></div>
           <div class="save-row"><button class="btn-primary" id="saveNews">💾 Save news</button><span class="save-state" id="newsState"></span></div>
         </div>
+        <!-- News broadcast: upload audio + schedule -->
+        <div class="edit-card glass" id="newsBroadcastCard">
+          <div class="edit-head">
+            <h2>🎙 News Bulletins</h2>
+            <span class="save-state" id="newsBcastState"></span>
+          </div>
+          <p class="edit-hint">Upload a news reading (MP3) and set the time it should go on air. At that time it plays automatically, everyone's GO LIVE is blocked until it finishes, and waiting presenters are alerted when it ends.</p>
+          <div id="newsBcastNowPlaying" hidden class="news-now-playing">
+            <span class="news-np-dot"></span>
+            <span id="newsBcastNowTitle"></span>
+            <span id="newsBcastCountdown" class="news-np-countdown"></span>
+            <button type="button" class="add-btn manage-only" id="newsBcastStop" hidden>⏹ Stop early</button>
+          </div>
+          <form id="newsBcastForm" class="news-upload-form" autocomplete="off">
+            <input type="text" id="newsBcastTitle" placeholder="Bulletin title e.g. 16:00 News" maxlength="80" required />
+            <div class="news-time-row">
+              <label>Time (SA)
+                <input type="number" id="newsBcastHour" min="0" max="23" value="16" style="width:60px" required /> h
+                <input type="number" id="newsBcastMinute" min="0" max="59" value="0" style="width:60px" required /> min
+              </label>
+              <label class="news-file-label">📂 Choose file<input type="file" id="newsBcastFile" accept="audio/*" required /></label>
+              <button type="submit" class="btn-primary">⬆ Upload &amp; Schedule</button>
+            </div>
+          </form>
+          <div id="newsBcastList"><p class="edit-empty">No bulletins scheduled.</p></div>
+        </div>
       </section>
 
       <!-- SHOWS tab (manager only) -->
@@ -425,10 +451,10 @@
   <script src="callpeer.js?v=1"></script>
   <script src="audiohub.js?v=6"></script>
   <script src="studio.js?v=13"></script>
-  <script src="desk.js?v=18"></script>
+  <script src="desk.js?v=19"></script>
   <script src="render.js?v=4"></script>
   <script src="music.js?v=6"></script>
   <script src="meeting.js?v=12"></script>
-  <script src="presenter.js?v=29"></script>
+  <script src="presenter.js?v=30"></script>
 </body>
 </html>

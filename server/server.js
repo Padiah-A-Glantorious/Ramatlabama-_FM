@@ -989,6 +989,10 @@ const httpServer = http.createServer(async (req, res) => {
   if (p.startsWith("/api/broadcast/") || p.startsWith("/api/carts/") || p.startsWith("/carts/") || p.startsWith("/api/recordings/")) {
     if (await bcm.onHttp(req, res, url, p)) return;
   }
+  /* ---- scheduled news audio ---- */
+  if (p.startsWith("/api/newscast/")) {
+    if (await ncm.onHttp(req, res, url, p)) return;
+  }
 
   /* ---- public: live content for the listener site ---- */
   if (p === "/api/content" && req.method === "GET") {
@@ -1586,6 +1590,9 @@ const bcm = require("./broadcast")({
   userFromToken, sanitize, sendTo, isOpen, allSockets: () => wss.clients, canManage, DATA_DIR,
   sniffAudio, readRaw, readBody, sendJson, rid, AUDIO_MIME,
 });
+// Scheduled news audio (server/newscast.js). The single instance lives inside broadcast.js,
+// because it has to drive the live show; here we only reuse it for its HTTP routes.
+const ncm = bcm.news;
 function callView(c) {
   return { id: c.id, kind: c.kind, name: c.name, userId: c.kind === "cohost" ? c.userId : undefined,
     since: c.since, liveSince: c.liveSince || 0, connected: isOpen(c.ws) };

@@ -36,3 +36,5 @@ server/recordings.json
 server/recordings/
 server/carts.json
 server/carts/
+server/newscast.json
+server/news-audio/

@@ -30,8 +30,7 @@ module.exports = function setupBroadcast(h) {
   /* ---------------- ffmpeg + Famcast settings ---------------- */
   let FFMPEG = process.env.FFMPEG_PATH || "";
   if (!FFMPEG) { try { FFMPEG = require("ffmpeg-static") || ""; } catch (_) {} }
-  if (!FFMPEG) FFMPEG = "ffmpeg";
-  const SRC_URL = (process.env.FAMCAST_SOURCE_URL || "https://sv2.famcast.co.za:8845/stream").trim();
+  if (!FFMPEG) FFMPEG = "ffmpeg";  const SRC_URL = (process.env.FAMCAST_SOURCE_URL || "https://sv2.famcast.co.za:8845/stream").trim();
   const SRC_USER = (process.env.FAMCAST_SOURCE_USER || "source").trim();
   const SRC_PASS = (process.env.FAMCAST_SOURCE_PASSWORD || "").trim();
   const QUALITIES = [64, 96, 128, 192];
@@ -43,10 +42,14 @@ module.exports = function setupBroadcast(h) {
   const previews = new Set();
   let lastStopAt = 0;   // when we last told Famcast's source to go away (see the 403 retry below)
 
+  /* newscast: scheduled news audio (see newscast.js) */
+  const ncm = require("./newscast")(h);
+
   const famcastReady = () => !!SRC_PASS;
   function view() {
     return {
       type: "bc-state", famcastReady: famcastReady(),
+      news: ncm.newsView(),   // null when nothing playing, otherwise { id, title, by, since, endsAt }
       live: bc ? {
         by: bc.name, userId: bc.userId, since: bc.since, kbps: bc.kbps, target: bc.target,
         connected: isOpen(bc.ws), receiving: Date.now() - bc.lastData < 5000,
@@ -371,6 +374,10 @@ module.exports = function setupBroadcast(h) {
     else if (bc) pushSoon();   // keeps the byte counters and "receiving" fresh on screen
   }, 3000);
 
+  /* now that stopShow / onMp3 / iceWrite / previews / push are all defined, give newscast
+     access to them so it can drive the same ffmpeg→Famcast pipeline from a file */
+  ncm.register({ onMp3, iceWrite, previews, stopShow, push, FFMPEG, kbps: 128 });
+
   function onWsMain(ws, d) {
     if (d.type === "bc-hello") {
       const u = d.token ? userFromToken(String(d.token)) : null;
@@ -383,6 +390,7 @@ module.exports = function setupBroadcast(h) {
       const u = d.token ? userFromToken(String(d.token)) : null;
       if (!u) return sendTo(ws, { type: "bc-error", error: "Log in again to go live." });
       ws.bcViewer = u.id;
+      if (ncm.isNewsPlaying()) return sendTo(ws, { type: "bc-error", error: "A news bulletin is on air right now. You can go live once it finishes." });
       if (bc && bc.userId !== u.id && (isOpen(bc.ws) || Date.now() - bc.goneAt < GONE_GRACE)) {
         if (d.force && canManage(u.role)) stopShow("Taken over by " + sanitize(u.name, 40) + ".");
         else return sendTo(ws, { type: "bc-error", busy: true, error: bc.name + " is live right now." + (canManage(u.role) ? " You can take over." : "") });
@@ -575,5 +583,7 @@ module.exports = function setupBroadcast(h) {
     return false;
   }
 
-  return { onWs, onBinary, onClose, onHttp, isLive: () => !!bc };
+  // `news` is the ONE scheduled-news instance (it is wired to the live show above), so
+  // server.js must route /api/newscast/* to this same object and never create a second one.
+  return { onWs, onBinary, onClose, onHttp, isLive: () => !!bc, news: ncm };
 };

@@ -36,6 +36,7 @@
   let recs = [], recSeqSeen = 0, recCanManage = false, recPlayer = null, shows = null;
   let lastLiveErr = "", lastBusyBy = "";
   let wantNotify = false, wasLiveBy = null;   // "air is free" alert for presenters waiting their turn
+  let newsNow = null;   // the bulletin currently on air (from bc-state.news), or null
 
   /* ================= markup ================= */
   // A deck like a DJ app: number badge + title, LCD readouts (BPM / elapsed / remain),
@@ -114,6 +115,8 @@
             <span class="dk-oncall" id="dkOnCall" hidden><i class="dk-livedot"></i><b id="dkOnCallName"></b></span>
           </div>
           <span class="dk-spacer" id="dkWhoLive"></span>
+          <!-- news-on-air banner (shown between REC area and LINES when a bulletin is playing) -->
+          <span class="dk-newsbanner" id="dkNewsBanner" hidden><i class="dk-livedot on" aria-hidden="true"></i> <b id="dkNewsBannerTitle"></b><span id="dkNewsBannerCD" class="dk-news-cd"></span></span>
           <div class="dk-topbtns">
             <button type="button" class="dk-pill dk-linespill" id="dkCalls" title="Calls: open the lines, see who's waiting">📞 <span>LINES</span> <b id="dkCallsN"></b></button>
             <button type="button" class="dk-pill dk-chatpill" id="dkChatPill" title="Team chat">💬 <span>CHAT</span> <b id="dkChatPillN"></b></button>
@@ -1256,6 +1259,33 @@
   }
   setInterval(renderLive, 1000);
 
+  /* ================= News-on-air banner + countdown ================= */
+  let newsCdT = null;
+  function renderMiradioOrNews() {
+    const banner = byId("dkNewsBanner"); if (!banner) return;
+    banner.hidden = !newsNow;
+    if (newsNow) {
+      byId("dkNewsBannerTitle").textContent = "📰 " + newsNow.title + " by " + newsNow.by;
+      clearInterval(newsCdT);
+      newsCdT = setInterval(() => {
+        const left = Math.max(0, Math.floor((newsNow.endsAt - Date.now()) / 1000));
+        const m = Math.floor(left / 60), s = left % 60;
+        const el = byId("dkNewsBannerCD"); if (el) el.textContent = " · ends in " + m + ":" + String(s).padStart(2, "0");
+        if (left <= 0) clearInterval(newsCdT);
+      }, 1000);
+    } else {
+      clearInterval(newsCdT);
+    }
+    // block GO LIVE while news plays
+    const go = byId("dkGo"); if (!go) return;
+    if (newsNow && !wantLive) {
+      go.disabled = true;
+      go.title = "A news bulletin is on air. GO LIVE is blocked until it finishes.";
+    } else if (!newsNow) {
+      go.disabled = false;
+    }
+  }
+
   /* ================= "notify me when the air is free" ================= */
   // The 🔔 button only matters while someone ELSE is live. Turning it on just remembers
   // that this presenter is waiting; the alert itself fires once, the instant the show
@@ -1263,15 +1293,16 @@
   let notifyCtx = null;
   function renderNotifyMe(s, mine) {
     const btn = byId("dkNotifyMe"); if (!btn) return;
-    const relevant = !!s && !mine;   // someone else is live right now
+    const relevant = (!!s && !mine) || !!newsNow;   // someone else is live, or a news bulletin is on air
     // Edge: somebody was live (or we were waiting), and now nobody is -> fire once.
+    // (If a bulletin took over, the air isn't free yet: bc-news-ended fires the alert instead.)
     const byNow = s ? s.by : null;
-    if (wasLiveBy && !byNow && wantNotify && !mine) airIsFree(wasLiveBy);
+    if (wasLiveBy && !byNow && wantNotify && !mine && !newsNow) airIsFree(wasLiveBy);
     btn.hidden = !relevant;
     btn.classList.toggle("on", wantNotify);
     btn.title = wantNotify ? "Watching for the air to free up. Tap to stop." : "Get an alert here the moment the air is free";
     wasLiveBy = byNow;
-    if (!s) { wantNotify = false; btn.hidden = true; }   // nothing left to wait for
+    if (!s && !newsNow) { wantNotify = false; btn.hidden = true; }   // nothing left to wait for
   }
   function airIsFree(afterWho) {
     wantNotify = false;
@@ -1354,9 +1385,12 @@
     ws.onmessage = (ev) => {
       if (typeof ev.data !== "string") return;
       let d; try { d = JSON.parse(ev.data); } catch { return; }
-      if (d.type === "bc-state") { state = d; if (d.recSeq && d.recSeq !== recSeqSeen) { recSeqSeen = d.recSeq; loadRecs(); } renderLive(); }
+      if (d.type === "bc-state") { state = d; newsNow = d.news || null; if (d.recSeq && d.recSeq !== recSeqSeen) { recSeqSeen = d.recSeq; loadRecs(); } renderLive(); renderMiradioOrNews(); }
       else if (d.type === "pres-chat-history") { chatMsgs = []; chatSeenIds = new Set(); (d.messages || []).forEach((m) => { chatSeenIds.add(m.id); chatMsgs.push(m); }); renderChat(); }
       else if (d.type === "pres-chat") addChatMsg(d.msg);
+      else if (d.type === "bc-news") { newsNow = d.news; renderMiradioOrNews(); renderLive(); }
+      else if (d.type === "bc-news-ended") { const waiting = wantNotify; newsNow = null; renderMiradioOrNews(); renderLive(); if (waiting) airIsFree("the news bulletin"); }
+      else if (d.type === "bc-news-warning") { say("📰 News bulletin starting in " + d.in + " seconds: \"" + d.title + "\". Your show will end automatically.", true); }
       else if (d.type === "bc-note") say(d.text, !!d.bad);
       else if (d.type === "bc-recorded") {
         const r = d.rec;

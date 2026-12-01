@@ -95,6 +95,7 @@
 
     await loadContent();
     renderNews();
+    loadNewsBcast();
     renderShows();
     loadMembers();     // everyone can view the members list
     connectChat();
@@ -178,6 +179,81 @@
       setState("newsState", "✓ Saved — live on site", true);
     } catch (_) { setState("newsState", "Can't reach server", false); }
   };
+
+  /* ============ NEWS BROADCAST SCHEDULE (everyone) ============ */
+  let newsBcastSchedule = [];
+  let newsBcastCountdownT = null;
+
+  async function loadNewsBcast() {
+    try {
+      const r = await fetch("/api/newscast/list", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }) });
+      const j = await r.json(); if (!j.ok) return;
+      newsBcastSchedule = j.schedule || [];
+      renderNewsBcastList();
+      renderNewsBcastNowPlaying(j.nowPlaying);
+    } catch (_) {}
+  }
+  function renderNewsBcastList() {
+    const wrap = byId("newsBcastList"); if (!wrap) return;
+    if (!newsBcastSchedule.length) { wrap.innerHTML = '<p class="edit-empty">No bulletins scheduled.</p>'; return; }
+    wrap.innerHTML = "";
+    newsBcastSchedule.forEach((n) => {
+      const pad = (v) => String(v).padStart(2, "0");
+      const timeStr = pad(n.scheduledHour) + ":" + pad(n.scheduledMinute);
+      const mine = me && (n.by === me.id);
+      const canDel = mine || isManager();
+      const row = document.createElement("div"); row.className = "row news-bcast-row";
+      row.innerHTML = `<b>${escHtml(n.title)}</b><span class="news-bcast-time">${timeStr} daily</span>
+        <span class="news-bcast-by">by ${escHtml(n.byName)}</span>
+        ${n.played ? '<span class="news-bcast-played">✓ Played today</span>' : ''}
+        ${canDel ? `<button class="row-del" data-id="${escAttr(n.id)}" title="Delete">✕</button>` : ""}`;
+      wrap.appendChild(row);
+    });
+    wrap.querySelectorAll(".row-del").forEach((b) => b.onclick = async () => {
+      if (!confirm("Delete this bulletin?")) return;
+      const r = await fetch("/api/newscast/delete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token, id: b.dataset.id }) });
+      const j = await r.json(); if (j.ok) { newsBcastSchedule = j.schedule; renderNewsBcastList(); }
+    });
+  }
+  function renderNewsBcastNowPlaying(news) {
+    const card = byId("newsBcastNowPlaying"); if (!card) return;
+    card.hidden = !news;
+    if (!news) { clearInterval(newsBcastCountdownT); newsBcastCountdownT = null; return; }
+    byId("newsBcastNowTitle").textContent = "🔴 Now playing: " + news.title + " by " + news.by;
+    const stopBtn = byId("newsBcastStop"); if (stopBtn) stopBtn.hidden = !isManager();
+    clearInterval(newsBcastCountdownT);
+    newsBcastCountdownT = setInterval(() => {
+      const left = Math.max(0, Math.floor((news.endsAt - Date.now()) / 1000));
+      const m = Math.floor(left / 60), s = left % 60;
+      const el = byId("newsBcastCountdown"); if (el) el.textContent = " · ends in " + m + ":" + String(s).padStart(2, "0");
+      if (left <= 0) clearInterval(newsBcastCountdownT);
+    }, 1000);
+  }
+  if (byId("newsBcastForm")) {
+    byId("newsBcastForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const file = byId("newsBcastFile").files[0];
+      const title = byId("newsBcastTitle").value.trim();
+      const hour = parseInt(byId("newsBcastHour").value, 10);
+      const min  = parseInt(byId("newsBcastMinute").value, 10);
+      if (!file || !title) return;
+      setState("newsBcastState", "Uploading…");
+      try {
+        const r = await fetch("/api/newscast/upload", { method: "POST", headers: { "X-Token": token, "X-Title": encodeURIComponent(title), "X-Hour": String(hour), "X-Minute": String(min), "Content-Type": file.type || "audio/mpeg" }, body: file });
+        const j = await r.json();
+        if (!r.ok || !j.ok) { setState("newsBcastState", j.error || "Upload failed", false); return; }
+        newsBcastSchedule = j.schedule;
+        renderNewsBcastList();
+        byId("newsBcastForm").reset();
+        setState("newsBcastState", "✓ Scheduled", true);
+      } catch (_) { setState("newsBcastState", "Upload failed", false); }
+    };
+  }
+  if (byId("newsBcastStop")) {
+    byId("newsBcastStop").onclick = async () => {
+      await fetch("/api/newscast/stop", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }) });
+    };
+  }
 
   /* ============ SHOWS (manager only) ============ */
   const DAYS = ["weekday", "saturday", "sunday"];

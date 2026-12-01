@@ -993,6 +993,13 @@ const httpServer = http.createServer(async (req, res) => {
   if (p.startsWith("/api/newscast/")) {
     if (await ncm.onHttp(req, res, url, p)) return;
   }
+  /* ---- policy documents and show air stats ---- */
+  if (p.startsWith("/api/policies/")) {
+    if (await pol.onHttp(req, res, url, p)) return;
+  }
+  if (p === "/api/airstats") {
+    if (await air.onHttp(req, res, url, p)) return;
+  }
 
   /* ---- public: live content for the listener site ---- */
   if (p === "/api/content" && req.method === "GET") {
@@ -1374,6 +1381,7 @@ const httpServer = http.createServer(async (req, res) => {
     content.showsSaturday = cleanShows(body.showsSaturday, content.showsSaturday);
     content.showsSunday = cleanShows(body.showsSunday, content.showsSunday);
     saveJson(CONTENT_FILE, content);
+    air.scheduleChanged();
     broadcast({ type: "content-updated" });
     return sendJson(res, 200, {
       ok: true,
@@ -1593,6 +1601,15 @@ const bcm = require("./broadcast")({
 // Scheduled news audio (server/newscast.js). The single instance lives inside broadcast.js,
 // because it has to drive the live show; here we only reuse it for its HTTP routes.
 const ncm = bcm.news;
+// Policy Documents (server/policies.js): Elevated uploads PDFs, members accept them.
+const pol = require("./policies")({
+  DATA_DIR, loadJson, saveJson, getUsers: () => db.users, userFromToken, canManage, sanitize, rid, readBody, readRaw, sendJson,
+});
+// Which scheduled shows aired (server/airstats.js).
+const air = require("./airstats")({
+  DATA_DIR, loadJson, saveJson, getContent: () => content, userFromToken, canManage, readBody, sendJson,
+  isOnAir: () => (onAirKnown && onAir) || bcm.onFamcast(), liveName: () => bcm.liveName(),
+});
 function callView(c) {
   return { id: c.id, kind: c.kind, name: c.name, userId: c.kind === "cohost" ? c.userId : undefined,
     since: c.since, liveSince: c.liveSince || 0, connected: isOpen(c.ws) };

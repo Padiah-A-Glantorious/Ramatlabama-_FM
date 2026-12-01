@@ -38,3 +38,7 @@ server/carts.json
 server/carts/
 server/newscast.json
 server/news-audio/
+# Policy Documents (PDFs + who accepted) and the show air log live on the server disk
+server/policies.json
+server/policies/
+server/airlog.json

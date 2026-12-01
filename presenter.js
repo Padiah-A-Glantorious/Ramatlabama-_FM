@@ -105,6 +105,8 @@
     if (window.RFM_MUSIC) window.RFM_MUSIC.start(token, me);   // every presenter can add music
     if (window.RFM_MEETING) window.RFM_MEETING.start(token, me);   // tab shows once God Admin switches it on
     if (isManager()) loadAdverts();
+    if (window.RFM_POLICIES) window.RFM_POLICIES.start(token);   // Settings → Policy Documents
+    if (window.RFM_STATS && isManager()) window.RFM_STATS.start(token);   // 📊 Show Stats
   }
 
   /* ============ TABS ============ */

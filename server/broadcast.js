@@ -39,6 +39,7 @@ module.exports = function setupBroadcast(h) {
   const MAX_PREVIEWS = 20;
 
   let bc = null;   // the live show (one at a time)
+  let newsOwner = null;   // a news bulletin on air: { kbps, ice } (see newsStart below)
   const previews = new Set();
   let lastStopAt = 0;   // when we last told Famcast's source to go away (see the 403 retry below)
 
@@ -252,26 +253,30 @@ module.exports = function setupBroadcast(h) {
      Icecast doesn't understand (it drops the connection). Audio produced before Icecast
      says "go ahead" is held briefly and sent as soon as it does. */
   const ICE_HOLD_MAX = 256 * 1024;   // ~15 s at 128 kbps
-  function iceWrite(chunk) {
-    const ice = bc.ice;
+  // `owner` is the live show (bc) or the news bulletin (newsOwner); each has its own .ice
+  function iceWrite(chunk, owner) {
+    owner = owner || bc;
+    if (!owner) return;
+    const ice = owner.ice;
     if (ice.fatal) return;
-    if (!ice.sock) { if (Date.now() >= ice.retryAt) iceConnect(); else return; }
+    if (!ice.sock) { if (Date.now() >= ice.retryAt) iceConnect(owner); else return; }
     if (!ice.sock) return;
     if (ice.ready) { try { ice.sock.write(chunk); } catch (_) {} return; }
     ice.hold.push(chunk); ice.held += chunk.length;
     while (ice.held > ICE_HOLD_MAX && ice.hold.length) ice.held -= ice.hold.shift().length;   // keep the newest audio
   }
-  function iceConnect() {
-    const ice = bc.ice;
+  function iceConnect(owner) {
+    owner = owner || bc;
+    const ice = owner.ice;
     let u;
     try { u = new URL(SRC_URL); } catch (_) { ice.state = "error"; ice.error = "FAMCAST_SOURCE_URL isn't a valid address."; ice.fatal = true; pushSoon(); return; }
     const secure = u.protocol === "https:";
     const port = Number(u.port) || (secure ? 443 : 80);
-    const show = bc;
+    const show = owner;
     const sock = secure ? tls.connect({ host: u.hostname, port, servername: u.hostname }) : net.connect({ host: u.hostname, port });
     ice.sock = sock; ice.ready = false; ice.hold = []; ice.held = 0; ice.state = "connecting"; ice.error = "";
     let head = "", answered = false, goTimer = 0;
-    const mine = () => show === bc && ice.sock === sock;
+    const mine = () => (show === bc || show === newsOwner) && ice.sock === sock;
     const drop = (msg, retryMs, fatal) => {
       clearTimeout(timer); clearTimeout(goTimer);
       if (!mine()) return;
@@ -295,7 +300,7 @@ module.exports = function setupBroadcast(h) {
         "Ice-Name: Ramatlabama FM",
         "Ice-Description: Live from the Ramatlabama FM studio",
         "Ice-Public: 0",
-        "Ice-Audio-Info: bitrate=" + bc.kbps,
+        "Ice-Audio-Info: bitrate=" + show.kbps,
         "Expect: 100-continue",
         "", "",
       ].join("\r\n"));
@@ -376,7 +381,29 @@ module.exports = function setupBroadcast(h) {
 
   /* now that stopShow / onMp3 / iceWrite / previews / push are all defined, give newscast
      access to them so it can drive the same ffmpeg→Famcast pipeline from a file */
-  ncm.register({ onMp3, iceWrite, previews, stopShow, push, FFMPEG, kbps: 128 });
+  /* News bulletins run with no live show (stopShow sets bc = null), so they get their
+     own Famcast source connection instead of going through onMp3/bc. */
+  function newsStart(kbps) {
+    newsEnd();
+    newsOwner = { kbps: kbps || 128, ice: { sock: null, ready: false, hold: [], held: 0, state: "off", error: "", retryAt: 0, fatal: false } };
+  }
+  function newsMp3(chunk) {
+    if (!newsOwner) return;
+    for (const res of previews) { try { res.write(chunk); } catch (_) {} }
+    if (famcastReady()) iceWrite(chunk, newsOwner);
+  }
+  function newsEnd() {
+    if (!newsOwner) return;
+    const ice = newsOwner.ice;
+    newsOwner = null;
+    if (ice.sock) {
+      const s = ice.sock; ice.sock = null;
+      lastStopAt = Date.now();
+      try { s.end(); } catch (_) {}
+      setTimeout(() => { try { s.destroy(); } catch (_) {} }, 300);
+    }
+  }
+  ncm.register({ onMp3: newsMp3, newsStart, newsEnd, iceWrite, previews, stopShow, push, FFMPEG, kbps: 128 });
 
   function onWsMain(ws, d) {
     if (d.type === "bc-hello") {
@@ -585,5 +612,8 @@ module.exports = function setupBroadcast(h) {
 
   // `news` is the ONE scheduled-news instance (it is wired to the live show above), so
   // server.js must route /api/newscast/* to this same object and never create a second one.
-  return { onWs, onBinary, onClose, onHttp, isLive: () => !!bc, news: ncm };
+  return { onWs, onBinary, onClose, onHttp, isLive: () => !!bc, news: ncm,
+    // who is on Famcast from the desk right now ("" when nobody, or only a preview)
+    liveName: () => (bc && bc.target === "famcast" ? bc.name : ncm.isNewsPlaying() ? "News bulletin" : ""),
+    onFamcast: () => !!((bc && bc.target === "famcast" && bc.ice.state === "on") || (newsOwner && newsOwner.ice.state === "on")) };
 };

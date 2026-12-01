@@ -51,8 +51,10 @@ module.exports = function setupNewscast(h) {
   let _FFMPEG   = "";
   let _kbps     = 128;
 
-  function register({ onMp3, iceWrite, previews, stopShow, push, FFMPEG, kbps }) {
+  let _newsStart = null, _newsEnd = null;
+  function register({ onMp3, newsStart, newsEnd, iceWrite, previews, stopShow, push, FFMPEG, kbps }) {
     _onMp3 = onMp3; _iceWrite = iceWrite; _previews = previews;
+    _newsStart = newsStart; _newsEnd = newsEnd;
     _stopShow = stopShow; _push = push; _FFMPEG = FFMPEG; _kbps = kbps;
   }
 
@@ -88,7 +90,9 @@ module.exports = function setupNewscast(h) {
     ];
     let ff;
     try { ff = spawn(_FFMPEG || "ffmpeg", args, { stdio: ["ignore", "pipe", "pipe"] }); }
-    catch (_) { markPlayed(item.id); return; }
+    catch (e) { console.error("[newscast] ffmpeg failed to start:", e && e.message); markPlayed(item.id); return; }
+    if (_newsStart) _newsStart(_kbps);
+    console.log("[newscast] playing", item.title, item.file);
 
     // Probe the file duration so we can tell clients when it ends
     // (use a quick ffprobe if available; fall back to file size ÷ bitrate estimate)
@@ -103,10 +107,13 @@ module.exports = function setupNewscast(h) {
     ff.stdout.on("data", (chunk) => {
       if (_onMp3) _onMp3(chunk);
     });
-    ff.stderr.on("data", () => {});
-    ff.on("close", () => {
+    let ffErr = "";
+    ff.stderr.on("data", (c) => { ffErr = (ffErr + c.toString()).slice(-400); });
+    ff.on("close", (code) => {
+      if (code) console.error("[newscast] ffmpeg exited", code, ffErr.trim());
       if (nowPlaying && nowPlaying.ff === ff) {
         nowPlaying = null;
+        if (_newsEnd) _newsEnd();
         _push && _push();
         pushAllViewers();
         // fire the "air is free" signal to all desk viewers
@@ -115,8 +122,9 @@ module.exports = function setupNewscast(h) {
         }
       }
     });
-    ff.on("error", () => {
-      if (nowPlaying && nowPlaying.ff === ff) { nowPlaying = null; _push && _push(); }
+    ff.on("error", (e) => {
+      console.error("[newscast] ffmpeg error:", e && e.message);
+      if (nowPlaying && nowPlaying.ff === ff) { nowPlaying = null; if (_newsEnd) _newsEnd(); _push && _push(); }
     });
   }
 
@@ -124,6 +132,7 @@ module.exports = function setupNewscast(h) {
     if (!nowPlaying) return;
     const ff = nowPlaying.ff;
     nowPlaying = null;
+    if (_newsEnd) _newsEnd();
     try { ff.kill("SIGTERM"); } catch (_) {}
     setTimeout(() => { try { ff.kill("SIGKILL"); } catch (_) {} }, 2000);
     _push && _push();
@@ -198,8 +207,12 @@ module.exports = function setupNewscast(h) {
       const scheduledMinute = parseInt(String(req.headers["x-minute"] || "0"), 10) || 0;
       const id   = "nc" + Date.now().toString(36) + rid(3);
       const file = id + ext;
-      try { fs.writeFileSync(path.join(NEWS_DIR, file), buf); } catch (_) {
-        sendJson(res, 500, { ok: false, error: "Could not save the file." }); return true;
+      try {
+        fs.mkdirSync(NEWS_DIR, { recursive: true });
+        fs.writeFileSync(path.join(NEWS_DIR, file), buf);
+      } catch (e) {
+        console.error("[newscast] save failed:", NEWS_DIR, e && e.code, e && e.message);
+        sendJson(res, 500, { ok: false, error: "Could not save the file (" + ((e && e.code) || "unknown") + ")." }); return true;
       }
       schedule.push({ id, file, title, scheduledHour, scheduledMinute, by: u.id, byName: sanitize(u.name, 40), addedAt: Date.now() });
       save();

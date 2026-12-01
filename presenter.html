@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Ramatlabama FM — Station Portal</title>
   <link rel="stylesheet" href="styles.css?v=23" />
-  <link rel="stylesheet" href="presenter.css?v=40" />
+  <link rel="stylesheet" href="presenter.css?v=43" />
   <link rel="stylesheet" href="desk.css?v=18" />
 </head>
 <body class="presenter-body">
@@ -87,9 +87,10 @@
       <button class="ptab" data-tab="news">📰 News</button>
       <button class="ptab manage-only" data-tab="shows" hidden>🗓 Shows</button>
       <button class="ptab manage-only" data-tab="adverts" hidden>📢 Adverts</button>
+      <button class="ptab manage-only" data-tab="stats" hidden>📊 Show Stats</button>
       <button class="ptab" data-tab="members">👥 Members</button>
       <button class="ptab" data-tab="meeting" id="meetTabBtn" hidden>🤝 Meeting Room <span class="qbadge" id="meetBadge"></span></button>
-      <button class="ptab" data-tab="settings">⚙ Settings</button>
+      <button class="ptab" data-tab="settings">⚙ Settings <span class="qbadge" id="policyBadge"></span></button>
     </nav>
 
     <div class="portal-body">
@@ -320,6 +321,29 @@
         </div>
       </section>
 
+      <!-- SHOW STATS tab (manager only, stats.js) -->
+      <section class="ptab-view" id="tab-stats">
+        <div class="edit-card glass">
+          <div class="edit-head"><h2>📊 Show Stats</h2><span class="save-state" id="statsState"></span></div>
+          <div class="stats-bar">
+            <div class="shows-switch">
+              <button type="button" class="sub-btn stats-view active" data-view="day">Day</button>
+              <button type="button" class="sub-btn stats-view" data-view="week">Week</button>
+              <button type="button" class="sub-btn stats-view" data-view="month">Month</button>
+            </div>
+            <div class="stats-nav">
+              <button type="button" class="add-btn" id="statsPrev" title="Earlier">◀</button>
+              <input type="date" id="statsDate" />
+              <button type="button" class="add-btn" id="statsNext" title="Later">▶</button>
+              <button type="button" class="add-btn" id="statsToday">Today</button>
+            </div>
+          </div>
+          <p class="edit-hint" id="statsHint"></p>
+          <div class="stats-summary" id="statsSummary"></div>
+          <div class="stats-body" id="statsBody"><p class="edit-empty">Loading…</p></div>
+        </div>
+      </section>
+
       <!-- MEMBERS tab (manager only) -->
       <section class="ptab-view" id="tab-members">
         <div class="edit-card glass">
@@ -421,7 +445,39 @@
 
       <!-- SETTINGS tab (everyone) -->
       <section class="ptab-view" id="tab-settings">
-        <div class="edit-card glass">
+        <div class="shows-switch settings-switch">
+          <button type="button" class="sub-btn set-sub active" data-sub="account">👤 Account</button>
+          <button type="button" class="sub-btn set-sub" data-sub="policies">📄 Policy Documents <span class="qbadge" id="policyBadge2"></span></button>
+        </div>
+
+        <!-- Policy Documents (policies.js) -->
+        <div id="setPolicies" hidden>
+          <div class="edit-card glass manage-only" id="polAdmin" hidden>
+            <div class="edit-head"><h2>⬆ Upload a policy document</h2></div>
+            <p class="edit-hint">PDF, up to 15 MB. Every member sees it here and must tick that they have read and accept it. You can see below who has accepted and who hasn't.</p>
+            <form class="advert-upload" id="polForm" autocomplete="off">
+              <input type="text" id="polTitle" placeholder="Title, e.g. Code of Conduct 2026" maxlength="100" />
+              <input type="file" id="polFile" accept="application/pdf,.pdf" />
+              <button type="submit" class="add-btn">⬆ Upload</button>
+            </form>
+            <div class="save-state" id="polState"></div>
+          </div>
+          <div class="edit-card glass">
+            <div class="edit-head"><h2>📄 Policy Documents</h2></div>
+            <p class="edit-hint">Open each document, read it, then tick that you accept its terms and conditions.</p>
+            <div class="pol-list" id="polList"><p class="edit-empty">Loading…</p></div>
+          </div>
+          <div class="edit-card glass" id="polViewer" hidden>
+            <div class="edit-head">
+              <h2 id="polViewTitle">📄</h2>
+              <a class="add-btn" id="polOpen" target="_blank" rel="noopener">↗ Open</a>
+            </div>
+            <div class="pol-pages" id="polPages"></div>
+            <div class="pol-accept" id="polAccept"></div>
+          </div>
+        </div>
+
+        <div class="edit-card glass" id="setAccount">
           <div class="edit-head"><h2>⚙ Settings</h2></div>
 
           <div class="setting-block">
@@ -451,10 +507,12 @@
   <script src="callpeer.js?v=1"></script>
   <script src="audiohub.js?v=6"></script>
   <script src="studio.js?v=13"></script>
-  <script src="desk.js?v=19"></script>
+  <script src="desk.js?v=20"></script>
   <script src="render.js?v=4"></script>
   <script src="music.js?v=6"></script>
   <script src="meeting.js?v=12"></script>
-  <script src="presenter.js?v=30"></script>
+  <script src="policies.js?v=2"></script>
+  <script src="stats.js?v=3"></script>
+  <script src="presenter.js?v=31"></script>
 </body>
 </html>

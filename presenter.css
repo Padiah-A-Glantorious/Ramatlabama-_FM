@@ -553,3 +553,88 @@ html, body { touch-action: manipulation; }
 .dk-newsbanner[hidden] { display: none; }
 .dk-newsbanner b { font-weight: 800; color: #fff; }
 .dk-news-cd { color: #ffaaaa; font-weight: 600; font-size: 11px; }
+
+/* ---------- Settings sub-tabs + Policy Documents ---------- */
+/* Same look as .shows-day, but its own class: presenter.js binds every .shows-day to the Shows tab. */
+.sub-btn { background: rgba(255,255,255,0.05); border: 1px solid var(--glass-border); color: var(--muted); padding: 8px 14px; border-radius: var(--radius-sm); cursor: pointer; font-weight: 700; font-size: 13px; }
+.sub-btn.active { background: rgba(212,175,55,0.18); color: var(--accent-2); border-color: rgba(212,175,55,0.5); }
+.settings-switch { margin-bottom: 14px; flex-wrap: wrap; }
+.pol-list { display: flex; flex-direction: column; gap: 10px; }
+.pol-row { padding: 12px 14px; border-radius: var(--radius-sm); background: rgba(255,255,255,0.04); border: 1px solid var(--glass-border); }
+.pol-row.open { border-color: rgba(212,175,55,0.6); }
+.pol-main { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.pol-title { font-weight: 700; }
+.pol-btns { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
+.pol-ok { color: #7ee0a1; font-size: 12.5px; font-weight: 600; }
+.pol-todo { color: #ffb36b; font-size: 12.5px; font-weight: 600; }
+.pol-who { margin-top: 10px; font-size: 12.5px; }
+.pol-who summary { cursor: pointer; color: var(--accent-2); font-weight: 700; }
+.pol-who-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 8px; }
+.pol-who-cols > div { display: flex; flex-direction: column; gap: 4px; }
+.pol-who-cols small { color: var(--faint); }
+.pol-pages { display: flex; flex-direction: column; gap: 10px; max-height: 75vh; overflow-y: auto; border-radius: 10px; background: rgba(0,0,0,0.25); padding: 8px; }
+.pol-page { display: block; background: #fff; border-radius: 4px; }
+.pol-accept { margin-top: 14px; }
+.pol-check { display: flex; gap: 10px; align-items: flex-start; font-weight: 600; cursor: pointer; }
+.pol-check input { margin-top: 3px; width: 18px; height: 18px; accent-color: var(--accent); }
+.btn-primary:disabled { opacity: .5; cursor: not-allowed; }
+
+/* ---------- Show Stats: cards with green / red circles (no tables, same on phones) ---------- */
+.stats-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.stats-bar .shows-switch { margin: 0; }
+.stats-nav { display: flex; gap: 6px; align-items: center; }
+.stats-nav input[type="date"] { min-width: 0; background: rgba(0,0,0,0.25); border: 1px solid var(--glass-border); color: var(--text); border-radius: 9px; padding: 6px 10px; font-size: 13px; color-scheme: dark; }
+.stats-day { margin: 6px 0 10px; font-size: 15px; }
+.st-aired { color: #5fd47e; }
+.st-missed { color: #ff5a4e; }
+.st-onnow { color: #ffb36b; }
+.st-wait { color: var(--faint); }
+.sdot { display: inline-block; width: 14px; height: 14px; border-radius: 50%; flex: 0 0 auto; vertical-align: -2px; background: rgba(255,255,255,0.18); }
+.sdot.st-aired { background: #3ecf6e; box-shadow: 0 0 8px rgba(62,207,110,0.55); }
+.sdot.st-missed { background: #ff4b3e; box-shadow: 0 0 8px rgba(255,75,62,0.5); }
+.sdot.st-onnow { background: #ffb36b; animation: dkBlinkDot 1.2s steps(2,start) infinite; }
+.stats-summary { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.scount { display: inline-flex; align-items: center; gap: 7px; padding: 7px 14px; border-radius: 999px; background: rgba(255,255,255,0.05); border: 1px solid var(--glass-border); font-size: 13px; font-weight: 600; color: var(--muted); }
+.scount b { font-size: 16px; color: var(--text); }
+.scards { display: flex; flex-direction: column; gap: 8px; }
+.scard { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: var(--radius-sm); background: rgba(255,255,255,0.04); border: 1px solid var(--glass-border); }
+.scard > .sdot { width: 18px; height: 18px; }
+.scard-main { flex: 1 1 auto; min-width: 0; }
+.scard-title { font-weight: 700; overflow-wrap: anywhere; }
+.scard-sub { font-size: 12px; color: var(--faint); margin-top: 2px; overflow-wrap: anywhere; }
+.scard-status { font-size: 12px; font-weight: 700; white-space: nowrap; flex: 0 0 auto; }
+.scard-nums { display: flex; gap: 8px; flex: 0 0 auto; }
+.snum { display: flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: rgba(255,255,255,0.05); border: 1px solid var(--glass-border); }
+.snum b { font-size: 17px; color: var(--text); min-width: 1ch; text-align: center; }
+.snum small { font-size: 11.5px; color: var(--muted); font-weight: 600; white-space: nowrap; }
+.scard-days { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; margin-top: 7px; font-size: 12px; color: var(--faint); }
+.stat-day { background: rgba(255,75,62,0.12); border: 1px solid rgba(255,75,62,0.35); color: #ff8a7a; border-radius: 7px; padding: 4px 8px; font-size: 12px; cursor: pointer; }
+.stats-key { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-top: 12px; }
+
+/* ---------- Phones: Policy Documents + Show Stats ---------- */
+@media (max-width: 640px) {
+  .settings-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .settings-switch .sub-btn { padding: 10px 8px; }
+  .pol-main { flex-direction: column; align-items: stretch; }
+  .pol-btns { justify-content: stretch; }
+  .pol-btns .pol-read { flex: 1 1 auto; padding: 10px; }
+  .pol-who-cols { grid-template-columns: 1fr; }
+  .pol-pages { max-height: 70vh; padding: 4px; }
+  #polForm { flex-direction: column; align-items: stretch; }
+  #polForm input[type="text"] { flex: 0 0 auto; }
+  #polForm .add-btn { padding: 11px; }
+  .pol-check { font-size: 14px; }
+  .pol-accept .save-row .btn-primary { flex: 1 1 auto; padding: 12px; }
+
+  .stats-bar { flex-direction: column; align-items: stretch; }
+  .stats-bar .shows-switch { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .stats-bar .sub-btn { padding: 10px 4px; }
+  .stats-nav { width: 100%; }
+  .stats-nav input[type="date"] { flex: 1 1 auto; font-size: 16px; }
+  .stats-nav .add-btn { padding: 9px 11px; }
+  .scard { padding: 11px 12px; gap: 10px; }
+  .scard-status { font-size: 11px; }
+  .scard-counts { flex-wrap: wrap; }
+  .scard-counts .scard-nums { width: 100%; }
+  .scard-counts .snum { flex: 1 1 0; justify-content: center; }
+}

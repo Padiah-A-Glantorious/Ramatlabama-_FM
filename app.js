@@ -71,7 +71,8 @@
   let switching = false;    // true while we change the <audio> source ourselves
   let musicCache = { tracks: [], links: [], genre: "", slot: "" };
   let recent = [];          // recently played ids (own-pick fallback only)
-  let nowTitle = "";
+  let nowTitle = "";        // kept internally only: listeners never see song titles (owner's request)
+  const MUSIC_LABEL = "♪ Music";
   let musicErrors = 0;
   let retryTimer = 0;
 
@@ -123,7 +124,7 @@
         else if (mode === "music" && player.ended) { if (!nextFill()) offAirIdle(); }
       }
       if (mode === "live") setStatus("● LIVE");
-      else if (nowTitle) setStatus("♪ " + nowTitle);
+      else if (nowTitle) setStatus(MUSIC_LABEL);
     }
     setButton(); setPill();
   }
@@ -168,7 +169,7 @@
   }
   function showYtTitle(t) {
     nowTitle = t;
-    setStatus("♪ " + t);
+    setStatus(MUSIC_LABEL);
   }
   // Where to start this item: the station's live position, or the top for our own picks.
   function startAt(item) {
@@ -551,7 +552,7 @@
     // A new song started while a video has the floor (e.g. presenter went off air): hold it.
     if (ducked && mode === "music") { try { player.pause(); } catch (_) {} return; }
     if (ducked) { player.muted = true; setButton(); setPill(); return; }
-    if (mode === "music") { musicErrors = 0; clearTimeout(endTimer); setStatus("♪ " + nowTitle); }
+    if (mode === "music") { musicErrors = 0; clearTimeout(endTimer); setStatus(MUSIC_LABEL); }
     else setStatus("● LIVE");
     setButton(); setPill();
   });

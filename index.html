@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content" />
   <title>Ramatlabama FM — Live Radio, News &amp; Community</title>
-  <link rel="stylesheet" href="styles.css?v=39" />
+  <link rel="stylesheet" href="styles.css?v=40" />
 </head>
 <body>
   <!-- ====================== TOP BAR ====================== -->
@@ -45,7 +45,7 @@
 
       <!-- Scrolling news ticker -->
       <div class="ticker glass" id="newsTicker">
-        <span class="ticker-label">📰 NEWS</span>
+        <span class="ticker-label"><img class="h-ico" src="assets/icons/news.webp" alt="" width="26" height="26" decoding="async" />NEWS</span>
         <div class="ticker-viewport">
           <div class="ticker-track" id="tickerTrack"><!-- injected --></div>
         </div>
@@ -57,7 +57,7 @@
         <!-- CHAT — the main, spacious column -->
         <div class="chat-wrap glass">
           <div class="chat-header">
-            <h2>🎙 Talk to the Presenters</h2>
+            <h2><img class="h-ico" src="assets/icons/chat.webp" alt="" width="26" height="26" decoding="async" />Talk to the Presenters</h2>
             <button type="button" class="call-btn" id="callBtn">📞 Call the studio</button>
           </div>
           <div class="call-status" id="callStatus" role="status" aria-live="polite" hidden></div>
@@ -81,7 +81,7 @@
             <!-- On Air view -->
             <div class="onair-view" id="onairView">
               <div class="card-head">
-                <h2>🗓 On Air</h2>
+                <h2><img class="h-ico" src="assets/icons/onair.webp" alt="" width="26" height="26" decoding="async" />On Air</h2>
                 <span class="card-sub" id="todayLabel"></span>
               </div>
               <div class="schedule" id="scheduleList"><!-- injected --></div>
@@ -104,7 +104,7 @@
 
   <script src="config.js?v=22"></script>
   <script src="display.js?v=11"></script>
-  <script src="app.js?v=37"></script>
+  <script src="app.js?v=38"></script>
   <script src="callpeer.js?v=1"></script>
   <script src="call.js?v=5"></script>
 </body>

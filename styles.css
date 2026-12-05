@@ -1063,3 +1063,13 @@ body {
 .chat-wrap.show-display.has-video .display-inner { display: block; height: auto; flex: none; margin: 0; }
 .chat-wrap.show-display.has-video .display-video { border-radius: 0; box-shadow: none; margin: 0 auto; }
 .chat-wrap.show-display.has-video .display-trans { margin: 0; padding: 8px 12px 10px; }
+
+/* ---------- 3D gold icons in the listener site's headings (assets/icons) ---------- */
+.h-ico { width: 26px; height: 26px; flex: 0 0 auto; object-fit: contain; vertical-align: middle; margin-right: 8px; filter: drop-shadow(0 2px 3px rgba(0,0,0,0.55)); }
+.chat-header h2, .card-head h2 { display: inline-flex; align-items: center; }
+.card-head { align-items: center; }
+.ticker-label { display: inline-flex; align-items: center; gap: 2px; padding: 3px 12px 3px 5px; }
+.ticker-label .h-ico { width: 22px; height: 22px; margin-right: 4px; filter: drop-shadow(0 1px 2px rgba(60,40,0,0.5)); }
+@media (max-width: 640px) {
+  .h-ico { width: 22px; height: 22px; margin-right: 6px; }
+}

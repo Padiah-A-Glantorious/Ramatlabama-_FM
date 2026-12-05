@@ -1321,7 +1321,7 @@
       }
       else if (d.type === "bc-ok") { liveSince = d.since; if (wantLive) startRecorder(); if (d.target === "preview") say(d.famcastReady ? "Live in PREVIEW: nothing goes to Famcast." : "Live in PREVIEW: Famcast isn't set up on this server yet. Press LISTEN to hear it."); else say("✓ You're live on Famcast."); renderLive(); }
       else if (d.type === "bc-error") {
-        if (d.busy && wantLive && canTakeOver()) {
+        if (d.busy && wantLive && d.canTakeOver) {   // the server decides (God Admin, or the slot's owner after an overrun)
           ask(d.error + "\n\nTake over the broadcast?", "Take over", "Cancel").then((yes) => { if (yes) goLive(true); else { wantLive = false; renderLive(); } });
           return;
         }
@@ -1337,7 +1337,6 @@
     };
     ws.onerror = () => { try { ws.close(); } catch (_) {} };
   }
-  const canTakeOver = () => me && (me.role === "god" || me.role === "elevated");
 
   /* ================= wiring ================= */
   function wire() {

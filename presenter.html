@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Ramatlabama FM — Station Portal</title>
   <link rel="stylesheet" href="styles.css?v=23" />
-  <link rel="stylesheet" href="presenter.css?v=43" />
+  <link rel="stylesheet" href="presenter.css?v=46" />
   <link rel="stylesheet" href="desk.css?v=18" />
 </head>
 <body class="presenter-body">
@@ -80,17 +80,17 @@
     <!-- The sections: a floating menu opened with ☰ -->
     <div class="menu-backdrop" id="menuBackdrop" hidden></div>
     <nav class="portal-tabs" id="portalTabs">
-      <button class="ptab active" data-tab="chat">💬 Chat</button>
-      <button class="ptab" data-tab="desk">🔴 On Air <span class="qbadge" id="queueCount"></span></button>
-      <button class="ptab render-only" data-tab="render" hidden>📖 Render</button>
-      <button class="ptab" data-tab="music">🎵 Music</button>
-      <button class="ptab" data-tab="news">📰 News</button>
-      <button class="ptab manage-only" data-tab="shows" hidden>🗓 Shows</button>
-      <button class="ptab manage-only" data-tab="adverts" hidden>📢 Adverts</button>
-      <button class="ptab manage-only" data-tab="stats" hidden>📊 Show Stats</button>
-      <button class="ptab" data-tab="members">👥 Members</button>
-      <button class="ptab" data-tab="meeting" id="meetTabBtn" hidden>🤝 Meeting Room <span class="qbadge" id="meetBadge"></span></button>
-      <button class="ptab" data-tab="settings">⚙ Settings <span class="qbadge" id="policyBadge"></span></button>
+      <button class="ptab active" data-tab="chat"><img class="ptab-ico" src="assets/icons/chat.webp" alt="" width="28" height="28" decoding="async" />Chat</button>
+      <button class="ptab" data-tab="desk"><img class="ptab-ico" src="assets/icons/onair.webp" alt="" width="28" height="28" decoding="async" />On Air <span class="qbadge" id="queueCount"></span></button>
+      <button class="ptab render-only" data-tab="render" hidden><img class="ptab-ico" src="assets/icons/render.webp" alt="" width="28" height="28" decoding="async" />Render</button>
+      <button class="ptab" data-tab="music"><img class="ptab-ico" src="assets/icons/music.webp" alt="" width="28" height="28" decoding="async" />Music</button>
+      <button class="ptab" data-tab="news"><img class="ptab-ico" src="assets/icons/news.webp" alt="" width="28" height="28" decoding="async" />News</button>
+      <button class="ptab manage-only" data-tab="shows" hidden><img class="ptab-ico" src="assets/icons/shows.webp" alt="" width="28" height="28" decoding="async" />Shows</button>
+      <button class="ptab manage-only" data-tab="adverts" hidden><img class="ptab-ico" src="assets/icons/adverts.webp" alt="" width="28" height="28" decoding="async" />Adverts</button>
+      <button class="ptab manage-only" data-tab="stats" hidden><img class="ptab-ico" src="assets/icons/stats.webp" alt="" width="28" height="28" decoding="async" />Show Stats</button>
+      <button class="ptab" data-tab="members"><img class="ptab-ico" src="assets/icons/members.webp" alt="" width="28" height="28" decoding="async" />Members</button>
+      <button class="ptab" data-tab="meeting" id="meetTabBtn" hidden><img class="ptab-ico" src="assets/icons/meeting.webp" alt="" width="28" height="28" decoding="async" />Meeting Room <span class="qbadge" id="meetBadge"></span></button>
+      <button class="ptab" data-tab="settings"><img class="ptab-ico" src="assets/icons/settings.webp" alt="" width="28" height="28" decoding="async" />Settings <span class="qbadge" id="policyBadge"></span></button>
     </nav>
 
     <div class="portal-body">
@@ -301,6 +301,29 @@
           </div>
           <div class="save-row"><button class="btn-primary" id="saveShows">💾 Save shows</button><span class="save-state" id="showsState"></span></div>
         </div>
+
+        <!-- Who may GO LIVE on which show (God Admin only, access.js) -->
+        <div class="edit-card glass god-only" id="accessCard" hidden>
+          <div class="edit-head"><h2>🔑 Who can go live</h2><span class="save-state" id="accessState"></span></div>
+          <p class="edit-hint">Presenters can only GO LIVE during their own show's timeslot. Each show's presenter is found automatically from the Presenter name in the schedule above (it must match their member name, e.g. "DJ Kagiso" matches Kagiso Molefe). If the name matches no member (Auto DJ, Station Desk), the slot is open to everyone. To let someone else go live on a show, click the show, choose the person and press Authorize override. You (God Admin) can always go live. Someone already live may carry on past their slot until the next presenter arrives and takes over.</p>
+          <div class="access-shows" id="accessShows"><p class="edit-empty">Loading…</p></div>
+          <div class="access-panel" id="accessPanel" hidden>
+            <h3 id="accessShowName"></h3>
+            <div class="member-sub" id="accessShowTimes"></div>
+            <div class="access-group">
+              <b>Presenters of this show <small class="member-sub">(automatic, from the schedule)</small></b>
+              <div class="access-chips" id="accessOwners"></div>
+            </div>
+            <div class="access-group">
+              <b>Authorized overrides</b>
+              <div class="access-chips" id="accessOverrides"></div>
+              <div class="access-add">
+                <select id="accessOverridePick"></select>
+                <button type="button" class="btn-primary" id="accessOverrideAdd">🔑 Authorize override</button>
+              </div>
+            </div>
+          </div>
+        </div>
       </section>
 
       <!-- ADVERTS tab (manager only) -->
@@ -507,12 +530,13 @@
   <script src="callpeer.js?v=1"></script>
   <script src="audiohub.js?v=6"></script>
   <script src="studio.js?v=13"></script>
-  <script src="desk.js?v=20"></script>
+  <script src="desk.js?v=21"></script>
   <script src="render.js?v=4"></script>
   <script src="music.js?v=6"></script>
   <script src="meeting.js?v=12"></script>
   <script src="policies.js?v=2"></script>
   <script src="stats.js?v=3"></script>
-  <script src="presenter.js?v=31"></script>
+  <script src="access.js?v=2"></script>
+  <script src="presenter.js?v=33"></script>
 </body>
 </html>

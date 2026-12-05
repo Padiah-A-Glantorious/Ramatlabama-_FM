@@ -1000,6 +1000,9 @@ const httpServer = http.createServer(async (req, res) => {
   if (p === "/api/airstats") {
     if (await air.onHttp(req, res, url, p)) return;
   }
+  if (p.startsWith("/api/liveaccess/")) {
+    if (await liveAccess.onHttp(req, res, url, p)) return;
+  }
 
   /* ---- public: live content for the listener site ---- */
   if (p === "/api/content" && req.method === "GET") {
@@ -1594,9 +1597,13 @@ const HOST_GRACE = 45 * 1000;      // host's page lost its connection (a present
 const rid = (n) => crypto.randomBytes(n).toString("hex");
 const isOpen = (w) => !!(w && w.readyState === 1);
 // On Air studio: going live to Famcast from the portal, and the cart wall (server/broadcast.js).
+// Who may GO LIVE in which timeslot (server/liveaccess.js). Used by broadcast.js at GO LIVE.
+const liveAccess = require("./liveaccess")({
+  DATA_DIR, loadJson, saveJson, getContent: () => content, getUsers: () => db.users, userFromToken, readBody, sendJson,
+});
 const bcm = require("./broadcast")({
   userFromToken, sanitize, sendTo, isOpen, allSockets: () => wss.clients, canManage, DATA_DIR,
-  sniffAudio, readRaw, readBody, sendJson, rid, AUDIO_MIME,
+  sniffAudio, readRaw, readBody, sendJson, rid, AUDIO_MIME, access: liveAccess,
 });
 // Scheduled news audio (server/newscast.js). The single instance lives inside broadcast.js,
 // because it has to drive the live show; here we only reuse it for its HTTP routes.

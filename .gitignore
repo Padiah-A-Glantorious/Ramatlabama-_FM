@@ -42,3 +42,4 @@ server/news-audio/
 server/policies.json
 server/policies/
 server/airlog.json
+server/liveaccess.json

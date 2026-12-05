@@ -25,7 +25,7 @@ const tls = require("tls");
 const { spawn } = require("child_process");
 
 module.exports = function setupBroadcast(h) {
-  const { userFromToken, sanitize, sendTo, isOpen, allSockets, canManage, DATA_DIR, sniffAudio, readRaw, readBody, sendJson, rid, AUDIO_MIME } = h;
+  const { userFromToken, sanitize, sendTo, isOpen, allSockets, canManage, DATA_DIR, sniffAudio, readRaw, readBody, sendJson, rid, AUDIO_MIME, access } = h;
 
   /* ---------------- ffmpeg + Famcast settings ---------------- */
   let FFMPEG = process.env.FFMPEG_PATH || "";
@@ -379,6 +379,30 @@ module.exports = function setupBroadcast(h) {
     else if (bc) pushSoon();   // keeps the byte counters and "receiving" fresh on screen
   }, 3000);
 
+  /* Timeslot reminders for whoever is live (never cuts them off):
+     5 minutes before their slot ends, and once when the next show's slot has started. */
+  setInterval(() => {
+    if (!bc || !access || bc.role === "god") return;
+    const who = { id: bc.userId, role: bc.role };
+    const now = access.check(who);
+    if (!now.ok) {
+      const k = "over|" + (now.slot ? now.slot.show + now.slot.start : "");
+      if (bc.slotNote !== k) {
+        bc.slotNote = k;
+        recNote("⏰ Your timeslot has ended. It's now " + access.label(now.slot) + ". You can carry on until they go live; they'll take over then.");
+      }
+      return;
+    }
+    const soon = access.check(who, Date.now() + 5 * 60 * 1000);
+    if (!soon.ok && now.slot) {
+      const k = "soon|" + now.slot.show + now.slot.end;
+      if (bc.slotNote !== k) {
+        bc.slotNote = k;
+        recNote("⏰ Your timeslot ends at " + now.slot.end + ". Next: " + access.label(soon.slot) + ".");
+      }
+    }
+  }, 20 * 1000);
+
   /* now that stopShow / onMp3 / iceWrite / previews / push are all defined, give newscast
      access to them so it can drive the same ffmpeg→Famcast pipeline from a file */
   /* News bulletins run with no live show (stopShow sets bc = null), so they get their
@@ -418,9 +442,18 @@ module.exports = function setupBroadcast(h) {
       if (!u) return sendTo(ws, { type: "bc-error", error: "Log in again to go live." });
       ws.bcViewer = u.id;
       if (ncm.isNewsPlaying()) return sendTo(ws, { type: "bc-error", error: "A news bulletin is on air right now. You can go live once it finishes." });
+      // Timeslots (server/liveaccess.js): only the show's presenters, people the God Admin
+      // authorised for it, and the God Admin may go live. Someone already live carries on.
+      const acc = access ? access.check(u) : { ok: true };
+      if (!(bc && bc.userId === u.id) && !acc.ok) return sendTo(ws, { type: "bc-error", error: acc.reason, slotLocked: true });
       if (bc && bc.userId !== u.id && (isOpen(bc.ws) || Date.now() - bc.goneAt < GONE_GRACE)) {
-        if (d.force && canManage(u.role)) stopShow("Taken over by " + sanitize(u.name, 40) + ".");
-        else return sendTo(ws, { type: "bc-error", busy: true, error: bc.name + " is live right now." + (canManage(u.role) ? " You can take over." : "") });
+        // The live presenter's slot is over (they're still on because nobody had arrived):
+        // whoever owns this slot may take over. The God Admin may always take over.
+        const overran = access ? !access.check({ id: bc.userId, role: bc.role }).ok : false;
+        const mayTake = u.role === "god" || overran;
+        if (d.force && mayTake) stopShow(overran ? "Your timeslot has ended. " + sanitize(u.name, 40) + " has taken over for their show." : "Taken over by " + sanitize(u.name, 40) + ".");
+        else return sendTo(ws, { type: "bc-error", busy: true, canTakeOver: mayTake,
+          error: overran ? bc.name + " is still live from the previous show. This is your timeslot, so you can take over." : bc.name + " is live right now." });
       }
       if (bc && bc.userId !== u.id) stopShow("");
       if (bc && bc.userId === u.id) {          // same presenter: a new recording (reconnect or another tab)
@@ -430,7 +463,7 @@ module.exports = function setupBroadcast(h) {
       } else {
         const kbps = QUALITIES.includes(Number(d.kbps)) ? Number(d.kbps) : 128;
         const target = famcastReady() && d.target !== "preview" ? "famcast" : "preview";
-        bc = { userId: u.id, name: sanitize(u.name, 40), ws, since: Date.now(), kbps, target, ff: null, ffError: "",
+        bc = { userId: u.id, role: u.role, name: sanitize(u.name, 40), ws, since: Date.now(), kbps, target, ff: null, ffError: "",
           ice: { sock: null, ready: false, hold: [], held: 0, state: "off", error: "", retryAt: 0, fatal: false }, bytesIn: 0, bytesOut: 0, lastData: 0, goneAt: 0 };
       }
       ws.bcOwner = true;

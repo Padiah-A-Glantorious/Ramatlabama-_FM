@@ -75,11 +75,18 @@
     return me.role === "god" ? "God Admin" : me.role === "elevated" ? "Elevated Access" : "Presenter";
   }
 
+  function setWelcome() {   // "Welcome, <b>Name</b>" (text nodes only, never HTML from the name)
+    const el = byId("welcomeName"), b = document.createElement("b");
+    b.textContent = me.name || "";
+    el.textContent = "Welcome, ";
+    el.appendChild(b);
+  }
+
   async function enterPortal() {
     loginEl.hidden = true;
     portal.hidden = false;
 
-    byId("welcomeName").textContent = "Welcome, " + me.name;
+    setWelcome();
     byId("welcomeTitle").textContent = me.title || "";   // job title, under the welcome
     byId("accessBadge").textContent = accessLabel();
 
@@ -107,6 +114,7 @@
     if (isManager()) loadAdverts();
     if (window.RFM_POLICIES) window.RFM_POLICIES.start(token);   // Settings → Policy Documents
     if (window.RFM_STATS && isManager()) window.RFM_STATS.start(token);   // 📊 Show Stats
+    if (window.RFM_ACCESS && me.role === "god") window.RFM_ACCESS.start(token);   // 🔑 Who can go live (Shows tab)
   }
 
   /* ============ TABS ============ */
@@ -446,7 +454,7 @@
         body: JSON.stringify({ token, name }) });
       const res = await r.json();
       if (r.ok && res.ok) {
-        me = res.user; byId("welcomeName").textContent = "Welcome, " + me.name;
+        me = res.user; setWelcome();
         setState("settingsState", "✓ Name updated", true);
       }
     } catch (_) { setState("settingsState", "Can't reach server", false); }
